@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mi Nube Personal</title>
+
+<style>
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#08192d;
+  color:white;
+  padding:20px;
+}
+.card{
+  max-width:480px;
+  margin:auto;
+  background:#12345a;
+  padding:20px;
+  border-radius:22px;
+  box-shadow:0 0 20px rgba(0,0,0,.4);
+}
+h1{text-align:center;}
+input,button{
+  width:100%;
+  padding:15px;
+  margin:8px 0;
+  border-radius:12px;
+  border:none;
+  font-size:17px;
+}
+button{
+  background:#2ecc71;
+  color:white;
+  font-weight:bold;
+}
+.logout{background:#e74c3c;}
+.file{
+  background:#0d2746;
+  padding:12px;
+  margin:10px 0;
+  border-radius:12px;
+}
+.file button{
+  width:48%;
+  margin:5px 1%;
+}
+.delete{background:#e74c3c;}
+.download{background:#3498db;}
+#status{
+  text-align:center;
+  color:#ffd166;
+  margin:10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+  <h1>☁️ Mi Nube</h1>
+
+  <div id="auth">
+    <input id="username" placeholder="Usuario">
+    <input id="password" type="password" placeholder="Contraseña">
+
+    <button onclick="register()">Crear cuenta</button>
+    <button onclick="login()">Iniciar sesión</button>
+  </div>
+
+  <div id="app" style="display:none;">
+    <p id="welcome"></p>
+
+    <input type="file" id="fileInput">
+    <button onclick="uploadFile()">Subir archivo</button>
+    <button class="logout" onclick="logout()">Cerrar sesión</button>
+
+    <h3>Mis archivos</h3>
+    <div id="files"></div>
+  </div>
+
+  <div id="status"></div>
+</div>
+
+<script>
+function statusMsg(msg){
+  document.getElementById("status").innerText = msg;
+}
+
+async function checkSession(){
+  const res = await fetch("/api/me");
+  const data = await res.json();
+
+  if(data.logged){
+    document.getElementById("auth").style.display = "none";
+    document.getElementById("app").style.display = "block";
+    document.getElementById("welcome").innerText = "Bienvenido: " + data.username;
+    loadFiles();
+  }else{
+    document.getElementById("auth").style.display = "block";
+    document.getElementById("app").style.display = "none";
+  }
+}
+
+async function register(){
+  const username = document.getElementById("username").value;
+  const password = document.getElementById("password").value;
+
+  const res = await fetch("/api/register", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json" },
+    body:JSON.stringify({ username, password })
+  });
+
+  const data = await res.json();
+
+  if(data.ok){
+    statusMsg("Cuenta creada correctamente");
+    checkSession();
+  }else{
+    statusMsg(data.error);
+  }
+}
+
+async function login(){
+  const username = document.getElementById("username").value;
+  const password = document.getElementById("password").value;
+
+  const res = await fetch("/api/login", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json" },
+    body:JSON.stringify({ username, password })
+  });
+
+  const data = await res.json();
+
+  if(data.ok){
+    statusMsg("Sesión iniciada");
+    checkSession();
+  }else{
+    statusMsg(data.error);
+  }
+}
+
+async function logout(){
+  await fetch("/api/logout", { method:"POST" });
+  statusMsg("Sesión cerrada");
+  checkSession();
+}
+
+async function uploadFile(){
+  const input = document.getElementById("fileInput");
+
+  if(!input.files.length){
+    statusMsg("Selecciona un archivo primero");
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", input.files[0]);
+
+  statusMsg("Subiendo archivo...");
+
+  const res = await fetch("/api/upload", {
+    method:"POST",
+    body:formData
+  });
+
+  const data = await res.json();
+
+  if(data.ok){
+    statusMsg("Archivo subido");
+    input.value = "";
+    loadFiles();
+  }else{
+    statusMsg(data.error);
+  }
+}
+
+async function loadFiles(){
+  const res = await fetch("/api/files");
+  const files = await res.json();
+
+  const box = document.getElementById("files");
+  box.innerHTML = "";
+
+  if(!files.length){
+    box.innerHTML = "<p>No tienes archivos todavía.</p>";
+    return;
+  }
+
+  files.forEach(file=>{
+    const div = document.createElement("div");
+    div.className = "file";
+
+    const sizeMB = (file.size / 1024 / 1024).toFixed(2);
+
+    div.innerHTML = `
+      <strong>${file.original_name}</strong><br>
+      Tamaño: ${sizeMB} MB<br>
+      Fecha: ${file.created_at}<br>
+      <button class="download" onclick="downloadFile(${file.id})">Descargar</button>
+      <button class="delete" onclick="deleteFile(${file.id})">Borrar</button>
+    `;
+
+    box.appendChild(div);
+  });
+}
+
+function downloadFile(id){
+  window.location.href = "/api/download/" + id;
+}
+
+async function deleteFile(id){
+  if(!confirm("¿Borrar este archivo?")) return;
+
+  const res = await fetch("/api/delete/" + id, {
+    method:"DELETE"
+  });
+
+  const data = await res.json();
+
+  if(data.ok){
+    statusMsg("Archivo borrado");
+    loadFiles();
+  }else{
+    statusMsg(data.error);
+  }
+}
+
+checkSession();
+</script>
+
+</body>
+</html>
